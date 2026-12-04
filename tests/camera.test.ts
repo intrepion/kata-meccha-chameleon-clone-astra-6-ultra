@@ -45,3 +45,19 @@ test('WASD follows view yaw and diagonal movement has no speed advantage', () =>
   assert.ok(Math.abs(Math.hypot(diagonal.x, diagonal.z) - 1) < 1e-8);
   assert.deepEqual(movementDirection(0, 0, 0), { x: 0, z: 0 });
 });
+
+test('the follow camera ignores walls outside its swept path or behind its anchor', () => {
+  const distant = { ...wall, minX: 2, maxX: 3 };
+  const behind = { ...wall, minZ: -5, maxZ: -4 };
+  const beyond = { ...wall, minZ: 6, maxZ: 7 };
+  assert.equal(cameraView(player, 'hider', 0, 0, 4, [distant, behind, beyond]).distance, 4);
+});
+
+test('the follow camera chooses the nearest obstacle and keeps a minimum offset', () => {
+  const near = { ...wall, minZ: 0.07, maxZ: 0.3 };
+  const bumped = cameraView(player, 'hider', 0, 0, 4, [wall, near]);
+  assert.equal(bumped.distance, 0.06);
+  assert.deepEqual(bumped.target, { x: 0, y: 1.57, z: 0 });
+  const flat = cameraView({ ...player, pose: 'flat' }, 'hider', 0, 1, 4, []);
+  assert.ok(flat.position.y >= 0.179 && flat.position.y < 0.181);
+});
