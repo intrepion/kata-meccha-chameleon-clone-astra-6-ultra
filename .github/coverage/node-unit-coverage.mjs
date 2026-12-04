@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { registerHooks, stripTypeScriptTypes } from 'node:module';
+import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import instrument from 'istanbul-lib-instrument';
+import ts from 'typescript';
 import { scope } from './scope.mjs';
 import { save } from './save-unit-coverage.mjs';
 const urls = new Set(scope.map((x) => pathToFileURL(resolve(x)).href));
@@ -28,7 +29,10 @@ registerHooks({
     const code = inst.instrumentSync(readFileSync(source, 'utf8'), source);
     return {
       format: 'module',
-      source: stripTypeScriptTypes(code, { mode: 'strip' }),
+      source: ts.transpileModule(code, {
+        fileName: source,
+        compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+      }).outputText,
       shortCircuit: true,
     };
   },
