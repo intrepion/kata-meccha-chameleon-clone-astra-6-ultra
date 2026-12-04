@@ -468,14 +468,16 @@ test.describe('mobile', () => {
 });
 
 test('hider keyboard poses, jumping, surface sampling and tab suspension', async ({ page }) => {
-  const hide = () => page.evaluate(() => {
-    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
-  const show = () => page.evaluate(() => {
-    Reflect.deleteProperty(document, 'hidden');
-    document.dispatchEvent(new Event('visibilitychange'));
-  });
+  const hide = () =>
+    page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  const show = () =>
+    page.evaluate(() => {
+      Reflect.deleteProperty(document, 'hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
   const pause = page.locator('#pause-screen');
   await page.keyboard.press('Escape');
   await expect(pause).toBeHidden();
@@ -496,6 +498,14 @@ test('hider keyboard poses, jumping, surface sampling and tab suspension', async
   await expect(crouch).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Control');
   await expect(stand).toHaveAttribute('aria-pressed', 'true');
+
+  await page.keyboard.press('f');
+  await expect(page.locator('#paint-panel')).toBeVisible();
+  const location = await coordinates(page);
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(() => coordinates(page)).toEqual(location);
+  await page.getByRole('button', { name: 'Close paint panel' }).press('Enter');
+  await expect(page.locator('#paint-panel')).toBeHidden();
 
   const airborne = page.waitForFunction(() => {
     const height = document.querySelector('#coordinates')?.textContent?.match(/·\s*([\d.]+) m/);
