@@ -366,6 +366,10 @@ test('surface colors and accent contrast affect camouflage, and invalid input is
   const before = JSON.stringify(game.player);
   game.paint('invalid', '#000000', 'solid');
   assert.equal(JSON.stringify(game.player), before);
+  game.paint('#010203', 'invalid', 'solid');
+  assert.equal(JSON.stringify(game.player), before);
+  game.paint('#010203', '#040506', 'invalid' as Parameters<Game['paint']>[2]);
+  assert.equal(JSON.stringify(game.player), before);
   game.tick(Number.NaN);
   game.move(Number.NaN, 0, 1);
   assert.ok(Number.isFinite(game.player.x));
