@@ -371,3 +371,19 @@ test('surface colors and accent contrast affect camouflage, and invalid input is
   assert.ok(Number.isFinite(game.player.x));
   assert.ok(Number.isFinite(game.timeLeft));
 });
+
+test('invalid frame deltas and movement do not change the active seeker', () => {
+  const game = activeSeeker();
+  const player = { ...game.player };
+  const timeLeft = game.timeLeft;
+  for (const dt of [-1, 0, NaN, Infinity]) {
+    game.tick(dt);
+    game.move(1, 0, dt);
+  }
+  game.move(NaN, 0, 1);
+  game.move(0, Infinity, 1);
+  game.move(0, 0, 1);
+  assert.equal(game.timeLeft, timeLeft);
+  assert.equal(game.elapsed, 0);
+  assert.deepEqual(game.player, player);
+});
