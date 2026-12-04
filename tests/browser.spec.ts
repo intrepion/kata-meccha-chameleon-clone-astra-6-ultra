@@ -466,3 +466,52 @@ test.describe('mobile', () => {
     await page.screenshot({ path: 'test-results/mobile-view.png' });
   });
 });
+
+test('hider keyboard poses, jumping, surface sampling and tab suspension', async ({ page }) => {
+  await observeCapture(page, 'controlled');
+  await start(page, 'hider');
+  const stand = page.locator('[data-pose="stand"]');
+  const crouch = page.locator('[data-pose="crouch"]');
+  const flat = page.locator('[data-pose="flat"]');
+  await expect(stand).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('r');
+  await expect(crouch).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('r');
+  await expect(flat).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('c');
+  await expect(crouch).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Control');
+  await expect(stand).toHaveAttribute('aria-pressed', 'true');
+
+  const airborne = page.waitForFunction(() => {
+    const height = document.querySelector('#coordinates')?.textContent?.match(/·\s*([\d.]+) m/);
+    return Boolean(height && Number(height[1]) >= 0.1);
+  });
+  await page.keyboard.press('Space');
+  await airborne;
+  await expect.poll(async () => (await coordinates(page)).y).toBe(0);
+
+  await relativeLook(page, 0, 580);
+  await page.keyboard.press('e');
+  await expect(page.locator('#toast')).toContainText(
+    /Color sampled|Aim at a nearby surface to sample/,
+  );
+
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  const pause = page.locator('#pause-screen');
+  await expect(pause).toBeVisible();
+  const time = await page.locator('#timer').innerText();
+  await page.keyboard.press('r');
+  await expect(stand).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#timer')).toHaveText(time);
+  await page.evaluate(() => {
+    Reflect.deleteProperty(document, 'hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(pause).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(pause).toBeHidden();
+});
