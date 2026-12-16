@@ -391,3 +391,70 @@ test('invalid frame deltas and movement do not change the active seeker', () => 
   assert.equal(game.elapsed, 0);
   assert.deepEqual(game.player, player);
 });
+
+test('reports each room and the connecting hallway without confusing adjacent zones', () => {
+  const game = new Game();
+  for (const zone of ZONES) {
+    game.player.x = (zone.minX + zone.maxX) / 2;
+    game.player.z = (zone.minZ + zone.maxZ) / 2;
+    assert.equal(game.zoneName, zone.name);
+  }
+  game.player.x = 0;
+  game.player.z = 0;
+  assert.equal(game.zoneName, 'Connecting hallway');
+});
+
+test('pushing into an exterior wall leaves the seeker stationary', () => {
+  const game = activeSeeker();
+  game.player.x = BOUNDS.maxX - 0.8;
+  game.player.z = 0;
+  assert.ok(walkable(game.player.x, game.player.z));
+  const x = game.player.x;
+  const z = game.player.z;
+  game.move(1, 0, 0.01);
+  assert.equal(game.player.x, x);
+  assert.equal(game.player.z, z);
+});
+
+test('jump movement increases detection risk even without horizontal motion', () => {
+  const stationary = new Game();
+  const jumping = new Game();
+  for (const game of [stationary, jumping]) {
+    game.start('hider');
+    game.paint(game.sample(), game.sample(), 'solid');
+    game.setPose('crouch');
+    game.beginSeeking();
+  }
+  jumping.jump();
+  for (const game of [stationary, jumping]) game.tick(0.1);
+  assert.equal(jumping.player.x, stationary.player.x);
+  assert.equal(jumping.player.z, stationary.player.z);
+  assert.ok(jumping.player.y > stationary.player.y);
+  assert.ok(jumping.suspicion > stationary.suspicion);
+});
+
+test('only an active hider preparation can start the search early', () => {
+  const game = new Game();
+  game.beginSeeking();
+  assert.equal(game.phase, 'ready');
+  game.start('seeker');
+  game.tick(0.25);
+  const before = game.timeLeft;
+  game.beginSeeking();
+  assert.equal(game.phase, 'seeking');
+  assert.equal(game.timeLeft, before);
+});
+
+test('invalid map fixtures fail fast instead of generating incomplete seeker rounds', () => {
+  const original = HIDE_SPOTS.slice();
+  assert.ok(original.length >= TARGET_COUNT);
+  try {
+    HIDE_SPOTS.splice(0, HIDE_SPOTS.length);
+    assert.throws(() => activeSeeker(), /at least eight walkable hiding spots/);
+    HIDE_SPOTS.push(...Array.from({ length: TARGET_COUNT }, () => ({ ...original[0]! })));
+    assert.throws(() => activeSeeker(), /eight distinct, separated hiding spots/);
+  } finally {
+    HIDE_SPOTS.splice(0, HIDE_SPOTS.length, ...original);
+  }
+  assert.equal(activeSeeker().targets.length, TARGET_COUNT);
+});

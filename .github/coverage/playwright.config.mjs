@@ -10,5 +10,15 @@ export default {
     command: 'node node_modules/vite/bin/vite.js --config .github/coverage/vite.config.mjs',
     reuseExistingServer: false,
   },
-  use: { ...base.use, baseURL: 'http://127.0.0.1:4177' },
+  use: {
+    ...base.use,
+    baseURL: 'http://127.0.0.1:4177',
+    ...(process.env.COVERAGE_LOCAL_SANDBOX === '1'
+      ? {
+          launchOptions: { ...base.use.launchOptions, chromiumSandbox: true },
+          trace: 'off',
+          screenshot: 'off',
+        }
+      : {}),
+  },
 };
