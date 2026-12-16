@@ -532,3 +532,84 @@ test('hider keyboard poses, jumping, surface sampling and tab suspension', async
   await page.keyboard.press('Escape');
   await expect(pause).toBeHidden();
 });
+
+test('fullscreen denial leaves play available, and the same control can enter and exit', async ({
+  page,
+}) => {
+  await page.evaluate(() => {
+    const stage = document.querySelector<HTMLElement>('#stage')!;
+    let fullscreen: Element | null = null;
+    let attempts = 0;
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => fullscreen,
+    });
+    stage.requestFullscreen = async () => {
+      if (++attempts === 1) throw new DOMException('Denied in test fixture', 'NotAllowedError');
+      fullscreen = stage;
+    };
+    document.exitFullscreen = async () => {
+      fullscreen = null;
+    };
+  });
+
+  const toggle = page.getByRole('button', { name: 'Fullscreen' });
+  await toggle.click();
+  await expect(page.locator('#toast')).toContainText('You can still play in this window.');
+  await expect(page.locator('#start')).toBeEnabled();
+  await toggle.click();
+  expect(await page.evaluate(() => document.fullscreenElement?.id)).toBe('stage');
+  await toggle.click();
+  expect(await page.evaluate(() => document.fullscreenElement === null)).toBe(true);
+});
+
+test('sound toggle is accessible and its choice survives a reload', async ({ page }) => {
+  const enable = page.getByRole('button', { name: 'Enable sound' });
+  await expect(enable).toHaveAttribute('aria-pressed', 'false');
+  await enable.click();
+  const mute = page.getByRole('button', { name: 'Mute sound' });
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('color-club-sound'))).toBe('on');
+  await page.reload();
+  await expect(mute).toHaveAttribute('aria-pressed', 'true');
+  await mute.click();
+  await expect(enable).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => localStorage.getItem('color-club-sound'))).toBe('off');
+});
+
+test('a browser without WebGL receives instructions instead of an unusable game', async ({
+  context,
+}) => {
+  const unsupported = await context.newPage();
+  const errors: string[] = [];
+  unsupported.on('pageerror', (error) => errors.push(error.message));
+  await unsupported.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string) {
+      if (/webgl/i.test(type)) return null;
+      return Reflect.apply(getContext, this, arguments);
+    } as typeof getContext;
+  });
+  await unsupported.goto('/');
+  const alert = unsupported.getByRole('alert');
+  await expect(alert).toContainText('The school needs WebGL.');
+  await expect(alert).toContainText('Enable graphics acceleration and reload');
+  await expect(unsupported.locator('#stage > canvas')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('losing the graphics context pauses an active round and tells the player how to recover', async ({
+  page,
+}) => {
+  await observeCapture(page, 'controlled');
+  await start(page, 'hider');
+  const canvas = page.locator('#stage > canvas');
+  const defaultPrevented = await canvas.evaluate((element) => {
+    const event = new Event('webglcontextlost', { cancelable: true });
+    element.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(defaultPrevented).toBe(true);
+  await expect(page.locator('#pause-screen')).toBeVisible();
+  await expect(page.locator('#toast')).toContainText('Reload to restore the school.');
+});

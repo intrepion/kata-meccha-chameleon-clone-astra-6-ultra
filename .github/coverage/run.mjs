@@ -30,6 +30,7 @@ try {
     '--test',
     'tests/game.test.ts',
     'tests/camera.test.ts',
+    'tests/world.test.ts',
   ]);
   if (!rawCount()) throw Error('No unit coverage was produced');
   const nUnit = rawCount();
@@ -127,6 +128,8 @@ try {
     totals.branches.covered + '/' + totals.branches.total,
   );
   if (!measured.files().length) throw Error('Browser did not return coverage');
+  if (process.env.COVERAGE_OUTPUT)
+    fs.writeFileSync(process.env.COVERAGE_OUTPUT, JSON.stringify(measured.toJSON()));
 } finally {
   fs.rmSync(cases, { recursive: true, force: true });
   fs.rmSync(tmp, { recursive: true, force: true });
