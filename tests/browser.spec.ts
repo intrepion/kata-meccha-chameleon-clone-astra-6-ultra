@@ -278,6 +278,9 @@ test('native capture smoke: seeker walks in first person and looks with native c
 test('Escape pauses movement and time, then resume returns control to the seeker', async ({
   page,
 }) => {
+  // Native capture is checked separately. Here, control the capture lifecycle
+  // so a headless pointer reset cannot turn the camera between the two walks.
+  await observeCapture(page, 'controlled');
   await start(page, 'seeker');
   await moveNorth(page);
   await page.keyboard.press('Escape');
@@ -293,7 +296,19 @@ test('Escape pauses movement and time, then resume returns control to the seeker
   await captureWithKeyboard(page, '#resume');
   await expect(page.locator('#pause-screen')).not.toBeVisible();
   await expect(page.locator('#pause')).toHaveAttribute('aria-label', 'Pause game');
-  await moveNorth(page);
+
+  // Backtrack over clear ground. On a fast renderer the first walk can reach
+  // the archive table between HUD samples, blocking a second northward walk.
+  const pausedPosition = await coordinates(page);
+  await page.keyboard.down('s');
+  try {
+    await expect
+      .poll(async () => (await coordinates(page)).z, { timeout: 10_000 })
+      .toBeGreaterThan(pausedPosition.z + 0.5);
+  } finally {
+    await page.keyboard.up('s');
+  }
+  expect(Math.abs((await coordinates(page)).x - pausedPosition.x)).toBeLessThan(0.2);
   await expect(page.locator('#timer')).not.toHaveText(time, { timeout: 5000 });
 });
 
